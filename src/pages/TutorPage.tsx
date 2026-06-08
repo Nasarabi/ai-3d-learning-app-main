@@ -3,6 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Send, Bot, User, Sparkles, ArrowLeft, BookOpen, Atom, Zap, Lightbulb, Brain } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+const pendoTrack = (name: string, props?: Record<string, any>) => {
+  if ((window as any).pendo) {
+    (window as any).pendo.track(name, props);
+  }
+};
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -112,15 +118,32 @@ export default function TutorPage() {
     setInput('');
     setIsTyping(true);
 
+    pendoTrack("tutor_question_asked", {
+      questionText: text.substring(0, 100),
+      questionLength: text.length,
+      isSuggestedQuestion: !!messageText,
+      messageCount: messages.length + 1,
+    });
+
     setTimeout(() => {
+      const responseContent = generateAIResponse(text);
+      const lowerText = text.toLowerCase();
+      const isDefault = !['photosynthesis', 'plant', 'atom', 'atomic', 'newton', 'rocket', 'third law', 'sky', 'blue'].some(k => lowerText.includes(k));
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: generateAIResponse(text),
+        content: responseContent,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, aiResponse]);
       setIsTyping(false);
+
+      pendoTrack("tutor_response_generated", {
+        questionText: text.substring(0, 100),
+        isDefaultResponse: isDefault,
+        responseLength: responseContent.length,
+        messageCount: messages.length + 2,
+      });
     }, 1500);
   };
 

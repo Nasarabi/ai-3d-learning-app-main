@@ -6,6 +6,12 @@ import { Play, Pause, RotateCcw, ArrowLeft, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import * as THREE from 'three';
 
+const pendoTrack = (name: string, props?: Record<string, any>) => {
+  if ((window as any).pendo) {
+    (window as any).pendo.track(name, props);
+  }
+};
+
 interface ProjectileState {
   x: number;
   y: number;
@@ -28,6 +34,7 @@ function Projectile({
   const [state, setState] = useState<ProjectileState>({ x: 0, y: 0, t: 0 });
   const [trajectory, setTrajectory] = useState<[number, number, number][]>([]);
   const meshRef = useRef<THREE.Mesh>(null);
+  const completionTracked = useRef(false);
 
   const angleRad = (angle * Math.PI) / 180;
   const vx = initialVelocity * Math.cos(angleRad);
@@ -42,6 +49,18 @@ function Projectile({
       const newY = vy * newT - 0.5 * gravity * newT * newT;
 
       if (newY < 0) {
+        if (!completionTracked.current) {
+          completionTracked.current = true;
+          const angleRadVal = (angle * Math.PI) / 180;
+          pendoTrack("simulation_completed", {
+            initialVelocity,
+            launchAngle: angle,
+            gravity,
+            maxHeight: Number(((initialVelocity * initialVelocity * Math.sin(angleRadVal) ** 2) / (2 * gravity)).toFixed(2)),
+            range: Number(newX.toFixed(2)),
+            flightTime: Number(prev.t.toFixed(2)),
+          });
+        }
         onReset();
         return { x: newX, y: 0, t: prev.t };
       }
@@ -59,6 +78,7 @@ function Projectile({
   useEffect(() => {
     if (!isRunning && state.t === 0) {
       setTrajectory([]);
+      completionTracked.current = false;
     }
   }, [isRunning, state.t]);
 
@@ -199,7 +219,18 @@ export default function PhysicsPage() {
                   <motion.button
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
-                    onClick={() => setIsRunning(!isRunning)}
+                    onClick={() => {
+                      if (!isRunning) {
+                        pendoTrack("simulation_launched", {
+                          initialVelocity: velocity,
+                          launchAngle: angle,
+                          gravity,
+                          maxHeight: Number(maxHeight.toFixed(2)),
+                          expectedRange: Number(range.toFixed(2)),
+                        });
+                      }
+                      setIsRunning(!isRunning);
+                    }}
                     className={`px-6 py-3 rounded-xl flex items-center gap-2 font-semibold ${
                       isRunning
                         ? 'bg-red-500/20 text-red-400 border border-red-500/50'
@@ -304,6 +335,12 @@ export default function PhysicsPage() {
                   <motion.button
                     key={preset.name}
                     onClick={() => {
+                      pendoTrack("simulation_preset_applied", {
+                        presetName: preset.name,
+                        velocity: preset.velocity,
+                        angle: preset.angle,
+                        gravity: preset.gravity,
+                      });
                       setVelocity(preset.velocity);
                       setAngle(preset.angle);
                       setGravity(preset.gravity);
