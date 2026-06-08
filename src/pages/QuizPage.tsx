@@ -3,6 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle, XCircle, ArrowLeft, Trophy, RefreshCw, Clock, BarChart3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+const pendoTrack = (name: string, props?: Record<string, any>) => {
+  if ((window as any).pendo) {
+    (window as any).pendo.track(name, props);
+  }
+};
+
 interface Question {
   id: string;
   question: string;
@@ -342,11 +348,22 @@ data
       generated.questions
     );
 
+    pendoTrack("quiz_generated", {
+      questionCount: generated.questions?.length ?? 0,
+      categoryFilter,
+      model: "gpt-4o-mini",
+      generationSuccess: true,
+    });
+
   }
 
   catch(err){
 
     console.error(err);
+    pendoTrack("quiz_generation_failed", {
+      errorMessage: err instanceof Error ? err.message.substring(0, 100) : "unknown",
+      categoryFilter,
+    });
 
   }
 
@@ -393,11 +410,26 @@ generateQuiz();
     setShowResult(true);
     setTimerActive(false);
 
-    if (answerIndex === filteredQuestions[currentQuestion].correctAnswer) {
+    const isCorrect = answerIndex === filteredQuestions[currentQuestion].correctAnswer;
+    if (isCorrect) {
       setScore((prev) => prev + 1);
     }
 
     setAnsweredQuestions((prev) => new Set([...prev, currentQuestion]));
+
+    pendoTrack("quiz_answer_submitted", {
+      questionId: filteredQuestions[currentQuestion].id,
+      questionText: filteredQuestions[currentQuestion].question.substring(0, 100),
+      category: filteredQuestions[currentQuestion].category,
+      difficulty: filteredQuestions[currentQuestion].difficulty,
+      selectedAnswerIndex: answerIndex,
+      correctAnswerIndex: filteredQuestions[currentQuestion].correctAnswer,
+      isCorrect,
+      currentScore: isCorrect ? score + 1 : score,
+      questionNumber: currentQuestion + 1,
+      totalQuestions: filteredQuestions.length,
+      timeElapsed,
+    });
   };
 
   const nextQuestion = () => {
@@ -408,6 +440,17 @@ generateQuiz();
       setTimerActive(true);
     } else {
       setQuizComplete(true);
+      const accuracyPct = filteredQuestions.length > 0 ? Math.round((score / filteredQuestions.length) * 100) : 0;
+      pendoTrack("quiz_completed", {
+        finalScore: score,
+        totalQuestions: filteredQuestions.length,
+        accuracyPercentage: accuracyPct,
+        timeElapsed,
+        categoryFilter,
+        questionsCorrect: score,
+        questionsIncorrect: filteredQuestions.length - score,
+        wasAIGenerated: shuffledQuestions.length > 0,
+      });
     }
   };
 
@@ -485,6 +528,10 @@ generateQuiz();
             <motion.button
               key={cat}
               onClick={() => {
+                pendoTrack("quiz_category_filtered", {
+                  selectedCategory: cat,
+                  previousCategory: categoryFilter,
+                });
                 setCategoryFilter(cat);
                 resetQuiz();
               }}
@@ -556,7 +603,15 @@ generateQuiz();
             </div>
 
             <motion.button
-              onClick={resetQuiz}
+              onClick={() => {
+                pendoTrack("quiz_retried", {
+                  previousScore: score,
+                  previousAccuracy: filteredQuestions.length > 0 ? Math.round((score / filteredQuestions.length) * 100) : 0,
+                  previousTimeElapsed: timeElapsed,
+                  categoryFilter,
+                });
+                resetQuiz();
+              }}
               className="px-8 py-3 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 text-white font-semibold flex items-center gap-2 mx-auto"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}

@@ -1,5 +1,11 @@
 import { useState } from "react";
 
+const pendoTrack = (name: string, props?: Record<string, any>) => {
+  if ((window as any).pendo) {
+    (window as any).pendo.track(name, props);
+  }
+};
+
 export default function AITutor() {
 
   const [question,setQuestion]=useState("");
@@ -11,6 +17,11 @@ export default function AITutor() {
     if(!question) return;
 
     setLoading(true);
+
+    pendoTrack("home_tutor_question_submitted", {
+      questionText: question.substring(0, 100),
+      questionLength: question.length,
+    });
 
     try{
 
@@ -50,14 +61,23 @@ export default function AITutor() {
       );
 
       const data=await response.json();
+      const responseContent = data.choices[0].message.content;
 
-      setAnswer(
-        data.choices[0].message.content
-      );
+      setAnswer(responseContent);
+
+      pendoTrack("home_tutor_response_received", {
+        questionText: question.substring(0, 100),
+        responseLength: responseContent?.length ?? 0,
+        model: "gpt-4o-mini",
+      });
 
     }catch(err){
 
       setAnswer("Tutor unavailable.");
+      pendoTrack("home_tutor_error", {
+        questionText: question.substring(0, 100),
+        errorMessage: err instanceof Error ? err.message.substring(0, 100) : "unknown",
+      });
 
     }
 
