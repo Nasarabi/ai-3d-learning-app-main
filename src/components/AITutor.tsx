@@ -1,16 +1,29 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
+
+const AGENT_ID = "7RSBU0H9zldrhgb_S1tbwkTuia4";
 
 export default function AITutor() {
 
   const [question,setQuestion]=useState("");
   const [answer,setAnswer]=useState("");
   const [loading,setLoading]=useState(false);
+  const conversationId = useRef(crypto.randomUUID());
 
   async function askTutor(){
 
     if(!question) return;
 
     setLoading(true);
+
+    const promptMessageId = crypto.randomUUID();
+
+    window.pendo.trackAgent("prompt", {
+      agentId: AGENT_ID,
+      conversationId: conversationId.current,
+      messageId: promptMessageId,
+      content: question,
+      suggestedPrompt: false,
+    });
 
     try{
 
@@ -51,9 +64,17 @@ export default function AITutor() {
 
       const data=await response.json();
 
-      setAnswer(
-        data.choices[0].message.content
-      );
+      const responseContent = data.choices[0].message.content;
+
+      window.pendo.trackAgent("agent_response", {
+        agentId: AGENT_ID,
+        conversationId: conversationId.current,
+        messageId: crypto.randomUUID(),
+        content: responseContent,
+        modelUsed: "gpt-4o-mini",
+      });
+
+      setAnswer(responseContent);
 
     }catch(err){
 
